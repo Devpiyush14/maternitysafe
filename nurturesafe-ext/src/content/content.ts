@@ -24,12 +24,16 @@ async function run() {
     const crawl = await waitForContent();
     if (crawl.isListing) return; // never on listing/search grids
 
-    // nothing to read: show a gentle fallback only on pages that look like a product page
-    const found = crawl.hasSignal;
-    if (!found && !looksLikePdp()) return;
+    const isPdp = crawl.hasSignal || looksLikePdp();
+    if (!isPdp) return; // not a product page
 
-    const cached = found ? await getCached(location.href) : undefined;
-    const result = found ? (cached?.result ?? classify(crawl.scanText, { product: crawl.product, block: crawl.blockText })) : null;
+    // Classify from whatever we read; "found" means we actually captured ingredients.
+    // Ignore any stale cache entry from an older build that predates the per-ingredient list.
+    const rawCached = await getCached(location.href);
+    const cached = Array.isArray(rawCached?.result?.ingredients) ? rawCached : undefined;
+    const classified = cached?.result ?? classify(crawl.scanText, { product: crawl.product, block: crawl.blockText });
+    const found = (classified.ingredients?.length ?? 0) >= 1 || classified.counts.total >= 1;
+    const result = found ? classified : null;
     const crawlMs = Math.max(260, Math.round(performance.now() - t0) + 160);
     const product = cached?.product ?? crawl.product;
 

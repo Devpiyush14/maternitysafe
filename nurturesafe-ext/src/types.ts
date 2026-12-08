@@ -92,11 +92,22 @@ export interface PageContext {
   pku: boolean;
 }
 
+/** One ingredient as it was read off the page, with the category we assigned it.
+ *  `status: "none"` = parsed from the list but not in our risk index (no known concern). */
+export interface ScannedIngredient {
+  raw: string;                 // text exactly as it appears on the page
+  status: Category | "none";
+  name?: string;               // matched index entry name (when status is A/B/C)
+  severity?: number;
+}
+
 export interface Classification {
   verdict: Verdict;
   culprit: Ingredient | null;
   byCat: Record<Category, Ingredient[]>;
-  counts: { A: number; B: number; C: number; total: number };
+  /** Every ingredient parsed from the page, in list order, each tagged A/B/C or "none". */
+  ingredients: ScannedIngredient[];
+  counts: { A: number; B: number; C: number; none: number; total: number };
   confidence: number;
   ingredientCount: number;
   context?: PageContext;

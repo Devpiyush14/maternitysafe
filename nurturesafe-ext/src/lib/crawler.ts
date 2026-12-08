@@ -1,23 +1,49 @@
 /* PDP crawler: extract the ingredient block, detect listing pages, wait for SPA hydration. */
 
 const LABEL = /\b(ingredients?|full ingredient|ingredient list|inci|drug facts|what'?s in it|composition|formulation)\b/i;
-const TRIGGER = /^\s*(ingredients?|full ingredients?|inci|drug facts|composition)\b/i;
+// A control worth clicking to reveal ingredients: its label mentions ingredients/composition,
+// or it is the generic "Description / Details / More info" tab these stores hide the list under.
+const TRIGGER = /\b(ingredients?|full ingredients?|inci|drug facts|composition|key ingredients?|description|details|more info(rmation)?|product info|about this product)\b/i;
 
-/** Gently reveal collapsed ingredient sections (details + ingredient-labelled tabs/accordions),
- *  so lazy-rendered lists come into the DOM. Only clicks controls whose own label is an
- *  ingredient heading, to avoid triggering navigation. */
+/** Gently reveal collapsed ingredient sections (details + ingredient/description tabs & accordions),
+ *  so lazy-rendered lists come into the DOM. Only clicks controls whose own label matches TRIGGER
+ *  and never follows links, to avoid navigation. */
 export function expandSections(): void {
   document.querySelectorAll<HTMLDetailsElement>("details:not([open])").forEach((d) => {
     try { d.open = true; } catch { /* ignore */ }
   });
   const toggles = document.querySelectorAll<HTMLElement>(
-    '[aria-expanded="false"], [role="tab"], [role="button"], button, summary, .accordion-title, [class*="accordion"] [class*="title"], [class*="tab"]'
+    '[aria-expanded="false"], [role="tab"], [role="button"], button, summary, .accordion-title, [class*="accordion"] [class*="title"], [class*="tab"], [class*="readmore" i], [class*="read-more" i], [class*="viewmore" i]'
   );
   toggles.forEach((el) => {
     if (el.tagName === "A" && (el as HTMLAnchorElement).href) return; // never follow links
     const t = (el.textContent || "").trim();
-    if (t.length <= 40 && TRIGGER.test(t)) { try { el.click(); } catch { /* ignore */ } }
+    if (t.length <= 42 && TRIGGER.test(t)) { try { el.click(); } catch { /* ignore */ } }
   });
+}
+
+/** Nudge lazy-loading / intersection-observed sections into rendering. */
+export function nudgeLazyLoad(): void {
+  try {
+    const y = window.scrollY;
+    window.scrollTo(0, document.body.scrollHeight);
+    window.scrollTo(0, Math.round(document.body.scrollHeight / 2));
+    window.scrollTo(0, y);
+  } catch { /* ignore */ }
+}
+
+/** Many SPA stores (Nykaa, Amazon, etc.) ship the ingredient list inside embedded JSON
+ *  (__NEXT_DATA__, __PRELOADED_STATE__, JSON-LD) before the DOM renders it. Pull that text
+ *  so the parser can read ingredients even when the tab was never opened. */
+export function embeddedDataText(): string {
+  const out: string[] = [];
+  // Any inline script (no src) may carry it: JSON-LD, __NEXT_DATA__, or a bare
+  // `window.__PRELOADED_STATE__ = {...}` assignment (Nykaa, many React stores) with no type/id.
+  document.querySelectorAll<HTMLScriptElement>("script:not([src])").forEach((s) => {
+    const txt = s.textContent || "";
+    if (txt.length > 12 && txt.length < 3_000_000 && /ingredient|composition|\binci\b/i.test(txt)) out.push(txt);
+  });
+  return out.join("\n").slice(0, 400000);
 }
 
 export interface CrawlResult {
@@ -74,28 +100,34 @@ export function looksLikePdp(): boolean {
 
 export function crawl(): CrawlResult {
   const blockText = ingredientBlockText();
+  const embedded = embeddedDataText();
   const pageText = document.body ? document.body.innerText || "" : "";
-  const scanText = (blockText + "\n" + pageText).slice(0, 200000);
-  const hasSignal = LABEL.test(blockText) || LABEL.test(pageText);
-  return { blockText, scanText, product: productName(), hasSignal, isListing: looksLikeListing() };
+  const block = (blockText + "\n" + embedded).slice(0, 300000);
+  const scanText = (blockText + "\n" + embedded + "\n" + pageText).slice(0, 400000);
+  const hasSignal = LABEL.test(blockText) || LABEL.test(embedded) || LABEL.test(pageText);
+  return { blockText: block, scanText, product: productName(), hasSignal, isListing: looksLikeListing() };
 }
 
 /** Resolve once the PDP looks hydrated (ingredient signal present) or after a timeout.
  *  Expands collapsed ingredient sections on each pass. */
-export function waitForContent(timeoutMs = 6000): Promise<CrawlResult> {
+export function waitForContent(timeoutMs = 9000): Promise<CrawlResult> {
   return new Promise((resolve) => {
+    nudgeLazyLoad();
     expandSections();
     const first = crawl();
+    // Embedded JSON is usually present immediately — a hasSignal with real items ends early.
     if (first.hasSignal) return resolve(first);
 
     let done = false;
-    const finish = (r: CrawlResult) => { if (done) return; done = true; obs.disconnect(); clearTimeout(timer); resolve(r); };
+    const finish = (r: CrawlResult) => { if (done) return; done = true; obs.disconnect(); clearTimeout(timer); clearInterval(poke); resolve(r); };
 
     const obs = new MutationObserver(() => {
       const r = crawl();
       if (r.hasSignal) { expandSections(); finish(crawl()); }
     });
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    // Re-trigger lazy sections a few times while we wait (SPA tabs hydrate late).
+    const poke = setInterval(() => { nudgeLazyLoad(); expandSections(); const r = crawl(); if (r.hasSignal) finish(r); }, 1200);
     const timer = setTimeout(() => { expandSections(); finish(crawl()); }, timeoutMs);
   });
 }
