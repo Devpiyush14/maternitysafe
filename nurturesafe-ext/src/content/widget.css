@@ -133,3 +133,48 @@
 @media (prefers-reduced-motion: reduce) {
   .ns-brandmark, .ns-ring, .ns-badge, .ns-pill, .ns-open .ns-card, .ns-spark { animation: none !important; }
 }
+
+/* ---- captured-ingredient list ---- */
+.ns-chip-n { background: #eef2f0; color: var(--muted); }
+.ns-inglist { margin: 2px 15px 0; }
+.ns-inglist-toggle {
+  width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 700; color: var(--brand-d); padding: 6px 0;
+}
+.ns-ings { list-style: none; margin: 2px 0 6px; padding: 0; max-height: 190px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; }
+.ns-ing { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--line); }
+.ns-ing:last-child { border-bottom: none; }
+.ns-ing-name { color: #273b32; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ns-ing-tag { flex: 0 0 auto; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 7px; }
+.ns-ing-tag-A { background: var(--danger-bg); color: var(--danger); }
+.ns-ing-tag-B { background: var(--warn-bg); color: var(--warn); }
+.ns-ing-tag-C { background: var(--safe-bg); color: var(--safe); }
+.ns-ing-tag-none { background: #eef2f0; color: var(--muted); }
+.ns-ing-A { background: #fff6f6; }
+.ns-ing-B { background: #fffaf0; }
+
+/* ---- flagged-ingredient explainer (all A + B, scrollable) ---- */
+.ns-flagged { margin: 8px 15px 2px; }
+.ns-flagged-head { font-size: 12px; font-weight: 800; color: var(--brand-d); margin: 2px 0 6px; }
+.ns-flaglist { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 12px; }
+.ns-flag { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.ns-flag:last-child { border-bottom: none; }
+.ns-flag-A { background: #fff6f6; }
+.ns-flag-B { background: #fffaf0; }
+.ns-flag-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.ns-flag-top strong { font-size: 13px; color: #273b32; }
+.ns-flag-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
+.ns-flag-dot-A { background: var(--danger); }
+.ns-flag-dot-B { background: var(--warn); }
+.ns-flag-tag { margin-left: auto; flex: 0 0 auto; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 7px; }
+.ns-flag-tag-A { background: var(--danger-bg); color: var(--danger); }
+.ns-flag-tag-B { background: var(--warn-bg); color: var(--warn); }
+.ns-flag-why { font-size: 12px; line-height: 1.45; margin: 5px 0 0; color: #37473f; }
+.ns-flag-tri { font-size: 11px; color: var(--muted); margin: 4px 0 0; }
+.ns-flag-sources { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.ns-flag-sources a { font-size: 11px; color: var(--link); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+.ns-flag-sources a:hover { text-decoration: underline; }
+.ns-flag-swap { font-size: 11.5px; color: var(--safe); margin: 4px 0 0; }

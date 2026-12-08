@@ -230,4 +230,4 @@ const C: Ingredient[] = C0.map((x) => x.name !== "Titanium Dioxide" ? x : {
 });
 
 export const INDEX: Ingredient[] = [...A, ...B, ...C, ...EXPANSION, ...EXPANSION2];
-export const INDEX_VERSION = "2.2.0";
+export const INDEX_VERSION = "2.3.0";
