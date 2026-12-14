@@ -11,9 +11,10 @@ export function Widget(props: {
   product: string;
   crawlMs: number;
   found?: boolean;
+  productImg?: HTMLImageElement | null;
   onRescan?: () => void;
 }) {
-  const { result, product, crawlMs, found = true, onRescan } = props;
+  const { result, product, crawlMs, found = true, productImg, onRescan } = props;
   const [phase, setPhase] = useState<Phase>("scanning");
 
   useEffect(() => {
@@ -64,6 +65,7 @@ export function Widget(props: {
       <VerdictCard
         result={result}
         product={product}
+        productImg={productImg}
         crawlMs={crawlMs}
         onClose={() => {
           const host = document.getElementById("nurturesafe-root");
