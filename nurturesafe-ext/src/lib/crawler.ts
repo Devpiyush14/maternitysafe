@@ -1,6 +1,10 @@
 /* PDP crawler: extract the ingredient block, detect listing pages, wait for SPA hydration. */
 
+import { parseIngredients } from "./engine";
+
 const LABEL = /\b(ingredients?|full ingredient|ingredient list|inci|drug facts|what'?s in it|composition|formulation)\b/i;
+// Generic "reveal the rest of the list" controls (TataCliq/Myntra "SHOW MORE", "VIEW ALL").
+const MORE = /\b(show|view|read|see)\s+(more|all|full)\b|\ball ingredients\b|\bfull ingredients?\b|\+\s*more\b/i;
 // A control worth clicking to reveal ingredients: its label mentions ingredients/composition,
 // or it is the generic "Description / Details / More info" tab these stores hide the list under.
 const TRIGGER = /\b(ingredients?|full ingredients?|inci|drug facts|composition|key ingredients?|description|details|more info(rmation)?|product info|about this product)\b/i;
@@ -19,6 +23,19 @@ export function expandSections(): void {
     if (el.tagName === "A" && (el as HTMLAnchorElement).href) return; // never follow links
     const t = (el.textContent || "").trim();
     if (t.length <= 42 && TRIGGER.test(t)) { try { el.click(); } catch { /* ignore */ } }
+  });
+  // Reveal lists truncated behind a generic "SHOW MORE"/"VIEW ALL" control, but only when it
+  // sits inside an ingredient-labelled container (so we never expand reviews, Q&A, etc.).
+  document.querySelectorAll<HTMLElement>(
+    'button, [role="button"], span, [class*="more" i], [class*="expand" i], [class*="toggle" i], [class*="viewall" i], [class*="showall" i]'
+  ).forEach((el) => {
+    if (el.tagName === "A" && (el as HTMLAnchorElement).href) return;
+    const t = (el.textContent || "").trim();
+    if (t.length > 24 || !MORE.test(t)) return;
+    const scope = el.closest("section,details,li,div,article");
+    if (scope && LABEL.test((scope.textContent || "").slice(0, 600))) {
+      try { el.click(); } catch { /* ignore */ }
+    }
   });
 }
 
@@ -108,26 +125,53 @@ export function crawl(): CrawlResult {
   return { blockText: block, scanText, product: productName(), hasSignal, isListing: looksLikeListing() };
 }
 
-/** Resolve once the PDP looks hydrated (ingredient signal present) or after a timeout.
- *  Expands collapsed ingredient sections on each pass. */
+/** How many ingredients the current page actually yields when parsed — the real signal that
+ *  the list has rendered, as opposed to the mere word "ingredients" sitting in nav or JSON. */
+function listCount(r: CrawlResult): number {
+  try { return parseIngredients(r.scanText, r.blockText).length; } catch { return 0; }
+}
+
+// A parsed list this long is a real INCI list, so we can stop waiting.
+const GOOD_LIST = 5;
+
+/** Resolve once the PDP's ingredient list has actually rendered (enough parsed items), or
+ *  after a timeout. Expands collapsed/truncated ingredient sections on each pass and keeps the
+ *  richest capture seen, so a late-hydrating SPA list isn't missed and a stray mention never
+ *  ends the wait with an empty list. */
 export function waitForContent(timeoutMs = 9000): Promise<CrawlResult> {
   return new Promise((resolve) => {
     nudgeLazyLoad();
     expandSections();
-    const first = crawl();
-    // Embedded JSON is usually present immediately — a hasSignal with real items ends early.
-    if (first.hasSignal) return resolve(first);
+    let best = crawl();
+    let bestN = listCount(best);
+    if (bestN >= GOOD_LIST) return resolve(best);
 
     let done = false;
-    const finish = (r: CrawlResult) => { if (done) return; done = true; obs.disconnect(); clearTimeout(timer); clearInterval(poke); resolve(r); };
-
-    const obs = new MutationObserver(() => {
+    let settle = 0; // consecutive timed polls with no richer list
+    const finish = (r: CrawlResult) => {
+      if (done) return;
+      done = true; obs.disconnect(); clearTimeout(timer); clearInterval(poke); clearTimeout(debounce); resolve(r);
+    };
+    const consider = (fromPoll: boolean) => {
       const r = crawl();
-      if (r.hasSignal) { expandSections(); finish(crawl()); }
+      const n = listCount(r);
+      if (n > bestN) { best = r; bestN = n; settle = 0; }
+      else if (fromPoll) settle++;
+      if (bestN >= GOOD_LIST) return finish(best);
+      // A short but genuine list (e.g. a 3-ingredient product): stop once it has settled.
+      if (fromPoll && best.hasSignal && bestN >= 1 && settle >= 3) finish(best);
+    };
+
+    // Mutations only enrich `best` (never end early on a weak list); they're debounced since
+    // SPA hydration fires many of them.
+    let debounce: ReturnType<typeof setTimeout>;
+    const obs = new MutationObserver(() => {
+      clearTimeout(debounce);
+      debounce = setTimeout(() => { expandSections(); consider(false); }, 300);
     });
     obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-    // Re-trigger lazy sections a few times while we wait (SPA tabs hydrate late).
-    const poke = setInterval(() => { nudgeLazyLoad(); expandSections(); const r = crawl(); if (r.hasSignal) finish(r); }, 1200);
-    const timer = setTimeout(() => { expandSections(); finish(crawl()); }, timeoutMs);
+    // Timed polls drive the settle counter and keep re-revealing lazy/truncated sections.
+    const poke = setInterval(() => { nudgeLazyLoad(); expandSections(); consider(true); }, 1200);
+    const timer = setTimeout(() => { expandSections(); consider(false); finish(best); }, timeoutMs);
   });
 }
