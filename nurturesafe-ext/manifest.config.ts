@@ -24,6 +24,8 @@ export default defineManifest({
     },
   },
   permissions: ["activeTab", "storage"],
+  // Only to find & focus an already-open WhatsApp Web tab for sharing (no broad "tabs" permission).
+  host_permissions: ["*://web.whatsapp.com/*"],
   background: {
     service_worker: "src/background.ts",
     type: "module",

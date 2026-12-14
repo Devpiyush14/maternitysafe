@@ -67,6 +67,7 @@ export interface CrawlResult {
   blockText: string;
   scanText: string;
   product: string;
+  image: string;
   hasSignal: boolean;
   isListing: boolean;
 }
@@ -98,6 +99,23 @@ function looksLikeListing(): boolean {
   return tiles.length >= 8 && prices.length >= 8;
 }
 
+/** Best product image URL on the page: og:image / twitter:image, else the largest rendered <img>. */
+export function productImage(): string {
+  const metas = ['meta[property="og:image"]', 'meta[property="og:image:secure_url"]', 'meta[name="twitter:image"]'];
+  for (const sel of metas) {
+    const c = document.querySelector<HTMLMetaElement>(sel)?.content?.trim();
+    if (c && /^https?:\/\//i.test(c)) return c;
+  }
+  let best = "", bestArea = 0;
+  document.querySelectorAll<HTMLImageElement>("img").forEach((img) => {
+    const src = img.currentSrc || img.src;
+    if (!src || !/^https?:\/\//i.test(src) || /sprite|logo|icon|placeholder|\.svg($|\?)/i.test(src)) return;
+    const area = img.naturalWidth * img.naturalHeight || img.clientWidth * img.clientHeight;
+    if (area > bestArea && img.clientWidth >= 120 && img.clientHeight >= 120) { bestArea = area; best = src; }
+  });
+  return best;
+}
+
 export function productName(): string {
   const og = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
   if (og?.content) return og.content.trim();
@@ -122,7 +140,7 @@ export function crawl(): CrawlResult {
   const block = (blockText + "\n" + embedded).slice(0, 300000);
   const scanText = (blockText + "\n" + embedded + "\n" + pageText).slice(0, 400000);
   const hasSignal = LABEL.test(blockText) || LABEL.test(embedded) || LABEL.test(pageText);
-  return { blockText: block, scanText, product: productName(), hasSignal, isListing: looksLikeListing() };
+  return { blockText: block, scanText, product: productName(), image: productImage(), hasSignal, isListing: looksLikeListing() };
 }
 
 /** How many ingredients the current page actually yields when parsed — the real signal that
